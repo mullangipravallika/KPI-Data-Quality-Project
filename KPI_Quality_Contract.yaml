@@ -1,0 +1,105 @@
+# KPI Data Quality Contract
+# Source: KPI_Dictionary.xlsx
+# This contract translates the KPI definitions, grain, filters, owner,
+# and refresh cadence in the spreadsheet into testable quality requirements.
+
+contract:
+  name: "KPI Data Quality Contract"
+  version: "1.0"
+  purpose: "Define validation rules for the data used to calculate the KPIs."
+  owner: "Sales Manager"
+  refresh_cadence: "Daily"
+  source_reference: "KPI_Dictionary.xlsx"
+
+general_rules:
+  - id: GQ01
+    rule: "Required fields used in a KPI calculation must not be null or blank."
+    severity: "error"
+  - id: GQ02
+    rule: "Records with invalid values must be flagged and excluded from the affected KPI calculation."
+    severity: "error"
+  - id: GQ03
+    rule: "Duplicate order IDs must be identified; unique-order KPIs must not count duplicates."
+    severity: "error"
+  - id: GQ04
+    rule: "The reporting period must be applied consistently to all period-level KPIs."
+    severity: "warning"
+  - id: GQ05
+    rule: "Each daily run must record the number of records checked, passed, and failed."
+    severity: "warning"
+
+kpis:
+  - name: "Total Orders"
+    formula: "Count of unique order IDs"
+    grain: "Per reporting period"
+    filters: "Exclude duplicate and invalid orders"
+    quality_checks:
+      - "Order ID must be present."
+      - "Count each valid Order ID only once within the reporting period."
+
+  - name: "Total Units Sold"
+    formula: "Sum of valid quantities"
+    grain: "Per reporting period"
+    filters: "Valid quantities only"
+    quality_checks:
+      - "Quantity must be present and numeric."
+      - "Quantity must be valid and greater than zero before it is included."
+
+  - name: "Gross Sales"
+    formula: "Quantity * Unit Price"
+    grain: "Per order line"
+    filters: "Valid quantities and prices"
+    quality_checks:
+      - "Quantity and Unit Price must be present and numeric."
+      - "Quantity must be greater than zero."
+      - "Unit Price must be zero or greater."
+      - "Gross Sales for each valid order line must equal Quantity multiplied by Unit Price."
+
+  - name: "Total Discount"
+    formula: "Gross Sales * Discount % / 100"
+    grain: "Per order line"
+    filters: "Valid discount percentages"
+    quality_checks:
+      - "Discount percentage must be numeric and between 0 and 100 inclusive."
+      - "Total Discount must equal Gross Sales multiplied by Discount Percentage divided by 100."
+
+  - name: "Net Sales"
+    formula: "Gross Sales - Total Discount"
+    grain: "Per order line"
+    filters: "Valid orders only"
+    quality_checks:
+      - "Only valid orders may be included."
+      - "Net Sales must equal Gross Sales minus Total Discount."
+      - "Net Sales must not be negative."
+
+  - name: "Average Order Value"
+    formula: "Net Sales / Total Orders"
+    grain: "Per reporting period"
+    filters: "Paid orders only"
+    quality_checks:
+      - "Only paid orders may be included, as specified in the KPI dictionary."
+      - "Total Orders must not be zero when calculating the average."
+      - "If the denominator is zero, return no value and flag the KPI rather than dividing by zero."
+
+  - name: "Paid Revenue"
+    formula: "Net Sales for Paid orders"
+    grain: "Per reporting period"
+    filters: "Payment status = Paid"
+    quality_checks:
+      - "Include only records whose Payment Status is exactly the approved Paid value."
+      - "Payment Status must be present for records considered in this KPI."
+
+  - name: "Refund Rate"
+    formula: "Refunded Orders / Total Orders * 100"
+    grain: "Per reporting period"
+    filters: "Payment status = Refunded"
+    quality_checks:
+      - "Count refunded orders using records whose Payment Status is Refunded."
+      - "Total Orders must not be zero when calculating the rate."
+      - "If the denominator is zero, return no value and flag the KPI rather than dividing by zero."
+      - "The resulting percentage must be between 0 and 100 inclusive."
+
+implementation_notes:
+  - "Use the actual source dataset's column names when implementing these checks."
+  - "The KPI dictionary does not specify the raw dataset schema, currency, reporting-period boundaries, or the complete list of payment-status values. Confirm these before production use."
+  - "The KPI dictionary defines the formulas and filters above; do not change them without approval from the KPI owner."
